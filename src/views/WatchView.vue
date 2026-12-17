@@ -14,19 +14,15 @@ const claimId = computed(() => route.params.claimId as string)
 
 const item = ref<VodItem>()
 const saved = ref(false)
-const embedUrl = ref('')
-
-// Odysee claims can be embedded directly; other videos only through the address the API gives
-const isOdysee = (id: string) => /^[0-9a-f]{40}$/.test(id)
+const PLAYER_VOD_URL = 'https://player-itv.itvt.xyz/vod'
+const embedUrl = computed(() => claimId.value ? `${PLAYER_VOD_URL}/${encodeURIComponent(claimId.value)}?accent=a81414` : '')
 
 watch(claimId, async (id) => {
   if (!id) return
   item.value = undefined
   saved.value = getBookmarks().includes(vodId(id))
-  embedUrl.value = isOdysee(id) ? `https://odysee.com/$/embed/${videoName.value}/${id}` : ''
   recordWatch(`vod:${vodId(id)}`)
   item.value = (await fetchVod()).find(v => v.claimId === id)
-  if (!isOdysee(id)) embedUrl.value = item.value?.url ?? ''
 }, { immediate: true })
 
 function onBookmark() {
