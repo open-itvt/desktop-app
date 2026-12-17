@@ -20,3 +20,8 @@ export function recordWatch(id: string) {
 export function getWatchCount(): number {
   return read().length
 }
+
+/** Ids of watched VOD items, oldest first */
+export function getWatchedVodIds(): number[] {
+  return read().filter(x => x.startsWith('vod:')).map(x => Number(x.slice(4)))
+}
