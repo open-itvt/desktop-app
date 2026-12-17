@@ -550,8 +550,8 @@ function goBack() {
   flex: 1; min-width: 0; height: 64px;
   border: none; outline: none; background: transparent;
   color: var(--text-main);
-  font-family: var(--font-display);
-  font-size: 18px; font-weight: 500;
+  font-family: var(--font-family);
+  font-size: 18px; font-weight: 500; letter-spacing: -0.01em;
 }
 
 .search-modal-input::placeholder { color: var(--text-muted); font-weight: 400; }
