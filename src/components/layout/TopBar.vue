@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { MagnifyingGlassIcon, BellIcon, XMarkIcon, ArrowLeftIcon, TvIcon, UserIcon, Cog6ToothIcon, ArrowRightStartOnRectangleIcon, SunIcon, MoonIcon, ArrowsPointingOutIcon, ArrowsPointingInIcon } from '@heroicons/vue/24/outline'
+import { MagnifyingGlassIcon, BellIcon, XMarkIcon, ArrowLeftIcon, TvIcon, UserIcon, Cog6ToothIcon, ArrowRightStartOnRectangleIcon, SunIcon, MoonIcon, ArrowsPointingOutIcon, ArrowsPointingInIcon, ArrowUpIcon, ArrowDownIcon, FilmIcon, ClockIcon } from '@heroicons/vue/24/outline'
 import { useChannels } from '@/composables/useChannels'
 import { fetchEpg, realProgrammes, onAir, hhmm } from '@/composables/useEpgApi'
 import { useNotifications } from '@/composables/useNotifications'
@@ -79,38 +79,73 @@ function loadProfileStats() {
   } catch { /* ignore */ }
 }
 
+const active = ref(0)
+const searchInput = ref<HTMLInputElement>()
+let debounce: ReturnType<typeof setTimeout> | undefined
+let runId = 0
+
 function openSearch() {
   showSearch.value = true
   searchResults.value = []
   searched.value = false
   searchQuery.value = ''
+  active.value = 0
+  doSearch()
+  nextTick(() => searchInput.value?.focus())
 }
 
 function closeSearch() {
   showSearch.value = false
+  clearTimeout(debounce)
+  runId++
+  searching.value = false
   searchResults.value = []
   searched.value = false
   searchQuery.value = ''
 }
 
+// Results appear while typing; an empty box suggests the channels
+watch(searchQuery, (q) => {
+  clearTimeout(debounce)
+  active.value = 0
+  if (!showSearch.value) return
+  if (!q.trim()) doSearch()
+  else debounce = setTimeout(doSearch, 300)
+})
+
 function onSearchKeydown(e: KeyboardEvent) {
-  if (e.key === 'Enter') doSearch()
+  const n = searchResults.value.length
+  if (e.key === 'Escape') closeSearch()
+  else if (e.key === 'ArrowDown' && n) { e.preventDefault(); active.value = (active.value + 1) % n; scrollActive() }
+  else if (e.key === 'ArrowUp' && n) { e.preventDefault(); active.value = (active.value - 1 + n) % n; scrollActive() }
+  else if (e.key === 'Enter') {
+    clearTimeout(debounce)
+    if (searchResults.value[active.value] && !searching.value) goToResult(searchResults.value[active.value])
+    else doSearch()
+  }
+}
+
+function scrollActive() {
+  nextTick(() => document.querySelector('.result-row.active')?.scrollIntoView({ block: 'nearest' }))
 }
 
 async function doSearch() {
   const q = searchQuery.value.trim()
-  if (!q) return
-  searching.value = true
-  searched.value = true
-
+  const run = ++runId
   const ql = q.toLowerCase()
+  searching.value = !!q
+  searched.value = !!q
 
-  // Search channels
   const channelResults: ChannelResult[] = channels.value
     .filter(ch => ch.name.toLowerCase().includes(ql))
     .map(ch => ({ type: 'channel' as const, name: ch.name, slug: ch.slug }))
 
-  // Search programmes that have not ended yet
+  if (!q) {
+    searchResults.value = channelResults
+    return
+  }
+
+  // Programmes that have not ended yet
   const epgResults: EpgProgramResult[] = []
   const today = new Date().setHours(0, 0, 0, 0)
   for (const ch of await fetchEpg()) {
@@ -122,16 +157,24 @@ async function doSearch() {
     }
   }
 
-  // Search VOD via Odysee API
   let vodResults: VodItem[] = []
   try {
     vodResults = await searchVideos(q)
   } catch { /* ignore */ }
 
+  if (run !== runId) return // a newer search replaced this one
   searchResults.value = [...channelResults, ...epgResults, ...vodResults]
-
   searching.value = false
 }
+
+const groups = computed(() => {
+  const list = searchResults.value.map((r, index) => ({ r, index }))
+  return [
+    { title: searched.value ? 'Kanały' : 'Kanały na żywo', items: list.filter(x => isChannel(x.r)) },
+    { title: 'W programie', items: list.filter(x => isEpg(x.r)) },
+    { title: 'Biblioteka VOD', items: list.filter(x => isVod(x.r)) },
+  ].filter(g => g.items.length)
+})
 
 function isVod(r: SearchResult): r is VodItem { return 'videoName' in r }
 function isChannel(r: SearchResult): r is ChannelResult { return !isVod(r) && (r as any).type === 'channel' }
@@ -145,7 +188,7 @@ function resultTitle(r: SearchResult): string {
 
 function resultMeta(r: SearchResult): string {
   if (isVod(r)) return r.date || ''
-  if (isChannel(r)) return 'Kanał'
+  if (isChannel(r)) return 'Oglądaj na żywo'
   const when = r.live ? 'teraz' : r.day === 0 ? `dziś ${r.time}` : r.day === 1 ? `jutro ${r.time}` : `za ${r.day} dni, ${r.time}`
   return `${r.channel}, ${when}`
 }
@@ -256,59 +299,64 @@ function goBack() {
 
     <Teleport to="body">
       <Transition name="modal">
-        <div v-if="showSearch" class="modal-overlay" @click.self="closeSearch">
-          <div class="modal-card search-card">
-            <div class="modal-header">
-              <h2 class="modal-title">Szukaj</h2>
-              <button class="modal-close" @click="closeSearch">
-                <XMarkIcon class="close-icon" />
-              </button>
-            </div>
-            <div class="search-input-wrap">
-              <MagnifyingGlassIcon class="search-input-icon" />
+        <div v-if="showSearch" class="search-overlay" @click.self="closeSearch">
+          <div class="palette" role="dialog" aria-label="Wyszukiwarka">
+            <div class="palette-field">
+              <MagnifyingGlassIcon class="palette-icon" />
               <input
+                ref="searchInput"
                 v-model="searchQuery"
                 type="text"
                 class="search-modal-input"
-                placeholder="Szukaj programów, kanałów..."
-                autofocus
+                placeholder="Szukaj kanałów, programów i filmów"
+                autocomplete="off"
+                spellcheck="false"
                 @keydown="onSearchKeydown"
               />
-              <button class="search-go-btn" @click="doSearch">Szukaj</button>
+              <button class="palette-esc" aria-label="Zamknij wyszukiwarkę" @click="closeSearch">Esc</button>
+              <span v-if="searching" class="palette-bar" />
             </div>
 
-            <div v-if="searching" class="search-status">Szukanie...</div>
-
-            <div v-else-if="searched && searchResults.length === 0" class="search-status">
-              Brak wyników
+            <div v-if="groups.length" class="palette-results" :class="{ stale: searching }">
+              <section v-for="g in groups" :key="g.title" class="result-group">
+                <h3 class="group-title">{{ g.title }}</h3>
+                <button
+                  v-for="{ r, index } in g.items"
+                  :key="index"
+                  class="result-row"
+                  :class="{ active: index === active }"
+                  @mousemove="active = index"
+                  @click="goToResult(r)"
+                >
+                  <span v-if="isVod(r)" class="result-icon vod">
+                    <img :src="r.thumbnailUrl" class="result-thumb" alt="" />
+                    <FilmIcon class="r-icon thumb-fallback" />
+                  </span>
+                  <span v-else-if="isEpg(r)" class="result-icon epg" :class="{ live: r.live }">
+                    <span v-if="r.live" class="live-dot" />
+                    <ClockIcon v-else class="r-icon" />
+                  </span>
+                  <span v-else class="result-icon channel"><TvIcon class="r-icon" /></span>
+                  <span class="result-info">
+                    <span class="result-title">{{ resultTitle(r) }}</span>
+                    <span class="result-meta">{{ resultMeta(r) }}</span>
+                  </span>
+                  <span v-if="index === active" class="result-enter">Enter</span>
+                </button>
+              </section>
             </div>
 
-            <div v-else-if="searchResults.length > 0" class="search-results">
-              <div
-                v-for="(r, i) in searchResults"
-                :key="i"
-                class="result-row"
-                @click="goToResult(r)"
-              >
-                <div v-if="isVod(r)" class="result-icon channel">
-                  <img :src="r.thumbnailUrl" class="result-thumb" alt="" />
-                </div>
-                <div v-else-if="isEpg(r)" class="result-icon epg">
-                  <span class="r-epg-time">{{ r.time }}</span>
-                </div>
-                <div v-else class="result-icon channel">
-                  <TvIcon class="r-icon" />
-                </div>
-                <div class="result-info">
-                  <span class="result-title">{{ resultTitle(r) }}</span>
-                  <span class="result-meta">{{ resultMeta(r) }}</span>
-                </div>
-              </div>
-            </div>
-
-            <p v-else class="hint-text">
-              Wpisz nazwę i naciśnij Enter, albo kliknij Szukaj
+            <p v-else-if="searching" class="palette-note">Szukam…</p>
+            <p v-else-if="searched" class="palette-note">
+              Nic nie znaleziono dla „{{ searchQuery.trim() }}”.<br />Spróbuj krótszej frazy albo innej nazwy.
             </p>
+            <p v-else class="palette-note">Nie udało się pobrać listy kanałów. Wpisz nazwę programu lub filmu.</p>
+
+            <footer class="palette-keys">
+              <span><ArrowUpIcon class="key-icon" /><ArrowDownIcon class="key-icon" /> wybierz</span>
+              <span><kbd>Enter</kbd> otwórz</span>
+              <span><kbd>Esc</kbd> zamknij</span>
+            </footer>
           </div>
         </div>
       </Transition>
@@ -470,128 +518,125 @@ function goBack() {
 
 .close-icon { width: 18px; height: 18px; }
 
-.search-input-wrap {
+.search-overlay {
+  position: fixed; inset: 0; z-index: 10000;
+  display: flex; justify-content: center; align-items: flex-start;
+  padding: 12vh 16px 0;
+  background: rgba(8, 6, 8, 0.62);
+  backdrop-filter: blur(6px);
+}
+
+.palette {
+  width: 100%; max-width: 660px; max-height: 70vh;
+  display: flex; flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: var(--bg-card);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+}
+
+.palette-field {
   position: relative;
-  display: flex;
-  gap: 8px;
-  margin-bottom: 16px;
+  display: flex; align-items: center; gap: 12px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
 }
 
-.search-input-icon {
-  position: absolute;
-  left: 14px;
-  top: 50%;
-  transform: translateY(-50%) scaleX(-1);
-  width: 20px; height: 20px;
-  color: var(--text-muted);
-  opacity: 0.55;
-  pointer-events: none;
-}
+.palette-icon { width: 22px; height: 22px; color: var(--accent-red); flex-shrink: 0; transform: scaleX(-1); }
 
 .search-modal-input {
-  flex: 1;
-  padding: 12px 14px 12px 42px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--bg-main);
+  flex: 1; min-width: 0; height: 64px;
+  border: none; outline: none; background: transparent;
   color: var(--text-main);
-  font-family: var(--font-family);
-  font-size: 15px;
-  outline: none;
+  font-family: var(--font-display);
+  font-size: 18px; font-weight: 500;
 }
 
-.search-modal-input:focus { border-color: var(--border-focus); }
-.search-modal-input::placeholder { color: var(--text-muted); }
+.search-modal-input::placeholder { color: var(--text-muted); font-weight: 400; }
 
-.search-go-btn {
-  padding: 12px 20px;
-  border: none;
-  border-radius: var(--radius-md);
+.palette-esc {
+  padding: 4px 8px;
+  border: 1px solid var(--border-subtle); border-radius: 6px;
+  background: transparent; color: var(--text-muted);
+  font-size: 11px; font-weight: 600; cursor: pointer;
+}
+
+.palette-esc:hover { color: var(--text-main); background: var(--bg-hover); }
+
+.palette-bar {
+  position: absolute; left: 0; bottom: -1px; height: 2px; width: 30%;
   background: var(--accent-red);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: filter 0.2s;
-  flex-shrink: 0;
+  animation: palette-slide 1s ease-in-out infinite;
 }
 
-.search-go-btn:hover { filter: brightness(0.85); }
+@keyframes palette-slide { from { left: -30%; } to { left: 100%; } }
 
-.search-status {
-  text-align: center;
-  padding: 24px 0;
-  color: var(--text-muted);
-  font-size: 13px;
-  flex-shrink: 0;
-}
+.palette-results { overflow-y: auto; padding: 6px 8px 8px; transition: opacity 0.15s; }
+.palette-results.stale { opacity: 0.55; }
 
-.search-results {
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.group-title {
+  padding: 12px 10px 6px;
+  font-size: 12px; font-weight: 600; color: var(--text-muted);
 }
 
 .result-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: filter 0.2s;
+  display: flex; align-items: center; gap: 12px;
+  width: 100%; padding: 8px 10px;
+  border: none; border-radius: var(--radius-md);
+  background: transparent; text-align: left; cursor: pointer;
+  font-family: inherit; color: inherit;
 }
 
-.result-row:hover { background: var(--bg-hover); }
+.result-row.active { background: var(--accent-red-muted); }
 
-.result-icon.channel {
-  width: 44px; height: 32px;
-  border-radius: 4px;
-  background: var(--accent-red-muted);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.r-icon { width: 18px; height: 18px; color: var(--accent-red); }
-
-.r-epg-time {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--accent-red);
-}
-
-.result-thumb {
-  width: 44px; height: 32px;
-  border-radius: 4px;
-  object-fit: cover;
-  flex-shrink: 0;
+.result-icon {
+  position: relative;
+  display: flex; align-items: center; justify-content: center;
+  width: 56px; height: 36px; flex-shrink: 0;
+  border-radius: 6px; overflow: hidden;
   background: var(--bg-main);
 }
 
-.result-info {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
+.result-icon.channel { background: var(--accent-red); color: #fff; }
+.result-icon.channel .r-icon { color: #fff; }
+.result-icon.epg.live { background: var(--accent-red-muted); }
+
+.r-icon { width: 18px; height: 18px; color: var(--text-muted); }
+.live-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent-red); box-shadow: 0 0 0 4px var(--accent-red-muted); }
+
+.result-thumb { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
+.thumb-fallback { position: absolute; }
+
+.result-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 
 .result-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-main);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 14px; font-weight: 600; color: var(--text-main);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
-.result-meta {
-  font-size: 11px;
-  color: var(--text-dark);
+.result-meta { font-size: 12px; color: var(--text-muted); }
+
+.result-enter { font-size: 11px; font-weight: 600; color: var(--text-muted); flex-shrink: 0; }
+
+.palette-note { padding: 32px 24px; text-align: center; font-size: 14px; line-height: 1.5; color: var(--text-muted); }
+
+.palette-keys {
+  display: flex; gap: 20px; padding: 10px 16px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 12px; color: var(--text-muted); flex-shrink: 0;
 }
+
+.palette-keys span { display: inline-flex; align-items: center; gap: 6px; }
+.key-icon { width: 14px; height: 14px; }
+.palette-keys kbd {
+  padding: 1px 6px; border: 1px solid var(--border-subtle); border-radius: 4px;
+  font-family: inherit; font-size: 11px; font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) { .palette-bar { animation: none; width: 100%; } }
+@media (max-width: 640px) { .palette-keys { display: none; } .search-overlay { padding-top: 8vh; } }
 
 .hint-text {
   font-size: 13px;
