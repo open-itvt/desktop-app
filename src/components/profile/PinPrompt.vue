@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, onMounted, nextTick } from 'vue'
 import { useProfile, checkPin } from '@/composables/useProfile'
 import type { Profile } from '@/composables/useProfile'
 
@@ -10,6 +10,10 @@ const { profiles, removeProfile } = useProfile()
 const pin = ref('')
 const wrong = ref(false)
 const forgot = ref(false)
+const input = ref<HTMLInputElement>()
+
+// The attribute alone does not focus an element inserted later, so the PIN can be typed at once
+onMounted(() => nextTick(() => input.value?.focus()))
 
 async function onInput() {
   pin.value = pin.value.replace(/\D/g, '')
@@ -17,6 +21,7 @@ async function onInput() {
   if (await checkPin(props.target, pin.value)) return emit('ok')
   wrong.value = true
   pin.value = ''
+  input.value?.focus()
 }
 
 function reset() {
@@ -32,7 +37,7 @@ function reset() {
         <div class="avatar" :style="{ background: target.color }">{{ target.initial }}</div>
         <h2>Podaj PIN dla profilu {{ target.nickname }}</h2>
         <label class="dots" :class="{ wrong }">
-          <input v-model="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" autofocus aria-label="PIN" @input="onInput" />
+          <input ref="input" v-model="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="PIN" @input="onInput" />
           <i v-for="n in 4" :key="n" :class="{ filled: pin.length >= n }" />
         </label>
         <p class="error" role="alert">{{ wrong ? 'Zły PIN. Spróbuj jeszcze raz.' : '' }}</p>
