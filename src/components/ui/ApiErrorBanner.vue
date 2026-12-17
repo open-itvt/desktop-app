@@ -9,7 +9,7 @@ const emit = defineEmits<{ close: [] }>()
   <Transition name="banner">
     <div v-if="visible" class="api-error-banner">
       <ExclamationTriangleIcon class="banner-icon" />
-      <span class="banner-text">Nie udało się pobrać najnowszych danych — używam danych offline</span>
+      <span class="banner-text">Nie udało się pobrać danych z serwera. Sprawdź połączenie z internetem.</span>
       <button class="banner-close" @click="emit('close')">
         <XMarkIcon class="close-icon" />
       </button>

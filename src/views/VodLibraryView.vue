@@ -43,7 +43,7 @@ function setSort(s: 'date' | 'title') { activeSort.value = s; showSort.value = f
   <div class="vod-library">
     <ApiErrorBanner :visible="apiError" @close="hideError" />
 
-    <SectionHeader title="BIBLIOTEKA VOD">
+    <SectionHeader title="Biblioteka VOD">
       <template #actions>
         <div class="btn-group">
           <div class="dropdown-wrapper">
@@ -73,14 +73,14 @@ function setSort(s: 'date' | 'title') { activeSort.value = s; showSort.value = f
 </template>
 
 <style scoped>
-.vod-library { padding: 24px; display: flex; flex-direction: column; gap: 24px; }
-.vod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.vod-library { padding: 24px 32px; display: flex; flex-direction: column; gap: 8px; }
+.vod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
 .loading-state { display: flex; align-items: center; justify-content: center; padding: 48px; }
 .loading-text { font-size: 14px; color: var(--text-muted); }
 .btn-group { display: flex; gap: 8px; position: relative; }
 .dropdown-wrapper { position: relative; }
-.btn { padding: 6px 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); font-size: 13px; font-weight: 500; cursor: pointer; transition: filter 0.2s; }
-.btn:hover, .btn.active { filter: brightness(1.1); }
+.btn { padding: 8px 14px; border: 1px solid var(--border-focus); border-radius: var(--radius-md); background: transparent; color: var(--text-muted); font-size: 13px; font-weight: 600; cursor: pointer; transition: color 0.2s, border-color 0.2s; }
+.btn:hover, .btn.active { color: var(--text-main); border-color: var(--text-muted); }
 .dropdown-panel { position: absolute; top: calc(100% + 4px); right: 0; min-width: 200px; background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 8px; z-index: 50; box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
 .dropdown-panel.right { right: 0; left: auto; }
 .dropdown-input { width: 100%; padding: 8px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-main); color: var(--text-main); font-family: var(--font-family); font-size: 13px; outline: none; }

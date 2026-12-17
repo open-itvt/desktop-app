@@ -1,22 +1,22 @@
 <script setup lang="ts">
 import { ref, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { PlayIcon } from '@heroicons/vue/24/solid'
 import LiveBadge from '@/components/ui/LiveBadge.vue'
 import type { Channel } from '@/types'
-import { CHANNEL_HLS } from '@/composables/useMockData'
-import type { ChannelName } from '@/composables/useMockData'
+import { useChannels, hlsUrl as streamFor } from '@/composables/useChannels'
 import { captureSnapshot, isLinux } from '@/composables/useBackend'
-import { recordWatch } from '@/composables/useWatchHistory'
 
 const props = defineProps<{
   channel: Channel
+  progress: number | null
 }>()
 
 const router = useRouter()
+const { find } = useChannels()
 const snapshotUrl = ref('')
 const loading = ref(true)
 const offline = ref(false)
-const needsClick = ref(false)
 
 onMounted(() => loadSnapshot())
 
@@ -25,19 +25,18 @@ watch(() => props.channel.name, () => loadSnapshot())
 async function loadSnapshot() {
   loading.value = true
   offline.value = false
-  needsClick.value = false
   snapshotUrl.value = ''
 
-  const hlsUrl = CHANNEL_HLS[props.channel.name as ChannelName]
+  const info = find(props.channel.name)
+  const hlsUrl = info && streamFor(info.slug)
   if (!hlsUrl) {
     offline.value = true
     loading.value = false
     return
   }
 
-  // On non-Linux, snapshot isn't available; show click-to-play instead of offline
+  // On non-Linux, snapshot isn't available; show the placeholder instead of offline
   if (!isLinux()) {
-    needsClick.value = true
     loading.value = false
     return
   }
@@ -52,165 +51,53 @@ async function loadSnapshot() {
 }
 
 function openPlayer() {
-  recordWatch(`live:${props.channel.name}`)
   router.push(`/live/${encodeURIComponent(props.channel.name)}`)
 }
 </script>
 
 <template>
   <div class="live-player">
-    <div class="player-container" :class="{ offline, clickable: needsClick }">
-      <img
-        v-if="snapshotUrl"
-        :src="snapshotUrl"
-        class="player-stream"
-        alt="Live stream"
-        @click="openPlayer"
-      />
-      <div v-else-if="offline" class="player-placeholder offline">
-        <div class="placeholder-content">
-          <div class="channel-brand">
-            <span class="channel-logo">{{ channel.name.charAt(0) }}</span>
-            <span class="channel-name">{{ channel.name }}</span>
-          </div>
-          <span class="offline-text">Transmisja offline</span>
-        </div>
+    <button class="preview" :aria-label="`Oglądaj ${channel.name} na żywo`" @click="openPlayer">
+      <img v-if="snapshotUrl" :src="snapshotUrl" class="preview-img" alt="" />
+      <span v-else class="preview-empty">
+        <span class="preview-name">{{ channel.name }}</span>
+        <span v-if="offline" class="preview-note">Transmisja offline</span>
+        <span v-else-if="loading" class="preview-note">Ładowanie podglądu...</span>
+      </span>
+      <LiveBadge v-if="!offline" class="preview-badge" />
+      <span v-if="!offline" class="preview-play"><PlayIcon class="play-icon" /></span>
+    </button>
+    <div v-if="progress !== null" class="progress"><div class="progress-fill" :style="{ width: progress + '%' }" /></div>
+    <div class="info">
+      <div class="info-text">
+        <h1 class="program-title">{{ channel.currentProgram }}</h1>
+        <p class="program-sub">{{ channel.name }}<span v-if="channel.timeRange">, {{ channel.timeRange }}</span></p>
       </div>
-      <div v-else-if="needsClick" class="player-placeholder clickable">
-        <div class="placeholder-content">
-          <div class="channel-brand">
-            <span class="channel-logo">{{ channel.name.charAt(0) }}</span>
-            <span class="channel-name">{{ channel.name }}</span>
-          </div>
-          <span class="click-text">Kliknij by włączyć transmisję</span>
-        </div>
-      </div>
-      <div v-else class="player-placeholder">
-        <div class="placeholder-content">
-          <div class="channel-brand">
-            <span class="channel-logo">{{ channel.name.charAt(0) }}</span>
-            <span class="channel-name">{{ channel.name }}</span>
-          </div>
-          <span v-if="loading" class="loading-text">Ładowanie...</span>
-        </div>
-      </div>
-      <div class="player-overlay" @click="openPlayer" />
-    </div>
-    <div class="player-info">
-      <div class="info-top">
-        <LiveBadge />
-        <span class="channel-label">{{ channel.name }}</span>
-      </div>
-      <div class="info-middle">
-        <span class="program-title">{{ channel.currentProgram }}</span>
-        <span class="time-range">{{ channel.timeRange }}</span>
-      </div>
-      <button class="watch-btn" @click="openPlayer">OGLĄDAJ NA ŻYWO</button>
+      <slot name="actions" />
+      <button class="watch-btn" @click="openPlayer">Oglądaj na żywo</button>
     </div>
   </div>
 </template>
 
 <style scoped>
-.live-player { display: flex; flex-direction: column; gap: 10px; }
-
-.player-container {
-  position: relative;
-  width: 100%;
-  max-height: 220px;
-  aspect-ratio: 16 / 9;
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  background: #000;
-  border: 1px solid var(--border-subtle);
-}
-
-.player-container.offline {
-  background: #0a0a0a;
-  border-color: var(--accent-red-muted);
-}
-
-.player-stream { width: 100%; height: 100%; object-fit: cover; cursor: pointer; }
-
-.player-placeholder {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(135deg, #0a0a0f 0%, #1a0a0f 50%, #0a0a0f 100%);
-}
-
-.player-placeholder.offline {
-  background: #050505;
-}
-
-.placeholder-content {
-  text-align: center;
-}
-
-.channel-brand { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-
-.channel-logo {
-  font-size: 32px; font-weight: 700; color: var(--accent-red);
-  width: 56px; height: 56px;
-  display: flex; align-items: center; justify-content: center;
-  border: 2px solid var(--accent-red-muted);
-  border-radius: var(--radius-md);
-}
-
-.channel-name { font-size: 14px; color: var(--text-muted); font-weight: 500; }
-
-.loading-text { font-size: 11px; color: var(--text-dark); margin-top: 4px; }
-
-.offline-text {
-  font-size: 12px;
-  color: var(--accent-red);
-  font-weight: 600;
-  margin-top: 4px;
-  opacity: 0.8;
-}
-
-.click-text {
-  font-size: 12px;
-  color: var(--accent-red);
-  font-weight: 600;
-}
-
-.player-container.clickable {
-  cursor: pointer;
-  border-color: var(--accent-red-muted);
-}
-
-.player-container.clickable:hover {
-  border-color: var(--accent-red);
-}
-
-.player-overlay { position: absolute; inset: 0; cursor: pointer; }
-
-.player-info {
-  display: flex; flex-direction: column; gap: 4px; text-align: center;
-}
-
-.info-top { display: flex; align-items: center; justify-content: center; gap: 8px; }
-.channel-label { font-size: 13px; font-weight: 600; color: var(--text-muted); }
-
-.info-middle { display: flex; flex-direction: column; gap: 1px; }
-.program-title { font-size: 16px; font-weight: 700; color: var(--text-main); }
-.time-range { font-size: 11px; color: var(--text-dark); }
-
-.watch-btn {
-  align-self: center;
-  padding: 8px 18px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: var(--accent-red);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.5px;
-  cursor: pointer;
-  transition: filter 0.2s;
-}
-
+.live-player { display: flex; flex-direction: column; min-width: 0; }
+.preview { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 52vh; border: 1px solid rgba(255,255,255,0.28); border-radius: var(--radius-md); overflow: hidden; transition: border-color 0.15s; background: var(--p-bg); color: #fff; cursor: pointer; }
+.preview-img { width: 100%; height: 100%; object-fit: cover; }
+.preview-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; padding-bottom: 24px; background: radial-gradient(circle at 50% 45%, #3d0a0a, #100808 70%); }
+.preview-name { font-family: var(--font-display); font-size: 22px; font-weight: 700; }
+.preview-note { font-size: 13px; color: #bcbcc4; }
+.preview-badge { position: absolute; top: 14px; left: 14px; }
+.preview:focus-visible { border-color: #fff; }
+.preview-play { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 72px; height: 72px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--p-accent); transition: transform 0.15s; }
+.preview:hover { border-color: rgba(255,255,255,0.5); }
+.preview:hover .preview-play { transform: translate(-50%, -50%) scale(1.08); }
+.play-icon { width: 32px; height: 32px; margin-left: 4px; }
+.progress { height: 4px; margin-top: 8px; border-radius: 2px; background: var(--border-subtle); overflow: hidden; }
+.progress-fill { height: 100%; background: var(--accent-red); }
+.info { display: flex; align-items: center; gap: 12px; padding-top: 12px; }
+.info-text { flex: 1; min-width: 0; }
+.program-title { font-size: 22px; font-weight: 700; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.program-sub { font-size: 13px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.watch-btn { height: 44px; padding: 0 24px; border: none; border-radius: var(--radius-md); background: var(--accent-red); color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; flex-shrink: 0; transition: filter 0.2s; }
 .watch-btn:hover { filter: brightness(0.85); }
 </style>

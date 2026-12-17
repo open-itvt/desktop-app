@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { MagnifyingGlassIcon, BellIcon, XMarkIcon, ArrowLeftIcon, TvIcon, PlayIcon, HeartIcon, ArrowsPointingOutIcon, ArrowsPointingInIcon } from '@heroicons/vue/24/outline'
-import { CHANNELS, MOCK_CHANNELS_DATA } from '@/composables/useMockData'
+import { MagnifyingGlassIcon, BellIcon, XMarkIcon, ArrowLeftIcon, TvIcon, UserIcon, Cog6ToothIcon, ArrowRightStartOnRectangleIcon, SunIcon, MoonIcon, ArrowsPointingOutIcon, ArrowsPointingInIcon } from '@heroicons/vue/24/outline'
+import { useChannels } from '@/composables/useChannels'
+import { fetchEpg, realProgrammes, onAir, hhmm } from '@/composables/useEpgApi'
+import { useNotifications } from '@/composables/useNotifications'
 import { searchVideos } from '@/composables/useOdysee'
-import { useProfile } from '@/composables/useProfile'
+import { useTheme } from '@/composables/useTheme'
+import { useProfile, userKey } from '@/composables/useProfile'
 import { getWatchCount } from '@/composables/useWatchHistory'
 import { useFullscreen } from '@/composables/useFullscreen'
 import type { VodItem } from '@/types'
@@ -20,14 +23,18 @@ interface EpgProgramResult {
   title: string
   channel: string
   time: string
-  category: string
+  day: number
+  live: boolean
 }
 
 type SearchResult = VodItem | ChannelResult | EpgProgramResult
 
 const route = useRoute()
 const router = useRouter()
-const { profile } = useProfile()
+const { channels } = useChannels()
+const { notices, enabled: noticesEnabled, refresh: refreshNotices } = useNotifications()
+const { profile, logout } = useProfile()
+const { theme, toggle: toggleTheme } = useTheme()
 
 const clock = ref('')
 let intervalId: ReturnType<typeof setInterval> | undefined
@@ -67,7 +74,7 @@ const favCount = ref(0)
 function loadProfileStats() {
   watchCount.value = getWatchCount()
   try {
-    const raw = localStorage.getItem('ivod_bookmarks')
+    const raw = localStorage.getItem(userKey('ivod_bookmarks'))
     if (raw) { const ids = JSON.parse(raw); favCount.value = ids.length }
   } catch { /* ignore */ }
 }
@@ -84,8 +91,6 @@ function closeSearch() {
   searchResults.value = []
   searched.value = false
   searchQuery.value = ''
-  localStorage.removeItem('ivod_search_query')
-  window.dispatchEvent(new CustomEvent('search-highlight', { detail: '' }))
 }
 
 function onSearchKeydown(e: KeyboardEvent) {
@@ -101,17 +106,19 @@ async function doSearch() {
   const ql = q.toLowerCase()
 
   // Search channels
-  const channelResults: ChannelResult[] = CHANNELS
-    .filter(ch => ch.toLowerCase().includes(ql))
-    .map(ch => ({ type: 'channel' as const, name: ch, slug: ch.toLowerCase().replace(/\s+/g, '-') }))
+  const channelResults: ChannelResult[] = channels.value
+    .filter(ch => ch.name.toLowerCase().includes(ql))
+    .map(ch => ({ type: 'channel' as const, name: ch.name, slug: ch.slug }))
 
-  // Search EPG programs
+  // Search programmes that have not ended yet
   const epgResults: EpgProgramResult[] = []
-  for (const ch of MOCK_CHANNELS_DATA) {
-    for (const prog of ch.programs) {
-      if (prog.title.toLowerCase().includes(ql) || prog.category.toLowerCase().includes(ql)) {
-        epgResults.push({ type: 'epg', title: prog.title, channel: ch.name, time: prog.time, category: prog.category })
-      }
+  const today = new Date().setHours(0, 0, 0, 0)
+  for (const ch of await fetchEpg()) {
+    const live = onAir(ch)
+    for (const p of realProgrammes(ch)) {
+      if (new Date(p.end) < new Date() || !p.title.toLowerCase().includes(ql)) continue
+      const day = Math.max(0, Math.round((new Date(p.start).setHours(0, 0, 0, 0) - today) / 86400000))
+      epgResults.push({ type: 'epg', title: p.title, channel: ch.name, time: hhmm(p.start), day, live: live?.id === p.id })
     }
   }
 
@@ -123,9 +130,6 @@ async function doSearch() {
 
   searchResults.value = [...channelResults, ...epgResults, ...vodResults]
 
-  // Store for schedule view highlighting
-  localStorage.setItem('ivod_search_query', q)
-  window.dispatchEvent(new CustomEvent('search-highlight', { detail: q }))
   searching.value = false
 }
 
@@ -142,7 +146,8 @@ function resultTitle(r: SearchResult): string {
 function resultMeta(r: SearchResult): string {
   if (isVod(r)) return r.date || ''
   if (isChannel(r)) return 'Kanał'
-  return `${r.channel} · ${r.time}`
+  const when = r.live ? 'teraz' : r.day === 0 ? `dziś ${r.time}` : r.day === 1 ? `jutro ${r.time}` : `za ${r.day} dni, ${r.time}`
+  return `${r.channel}, ${when}`
 }
 
 function goToResult(r: SearchResult) {
@@ -151,14 +156,16 @@ function goToResult(r: SearchResult) {
     router.push(`/watch/${encodeURIComponent(r.videoName)}/${encodeURIComponent(r.claimId)}`)
   } else if (r.type === 'channel') {
     router.push(`/live/${r.slug}`)
-  } else if (r.type === 'epg') {
-    const slug = CHANNELS.find(ch => ch.toLowerCase().includes(r.channel.toLowerCase()))?.toLowerCase().replace(/\s+/g, '-') || 'itvt'
-    router.push(`/live/${slug}`)
+  } else if (r.live) {
+    router.push(`/live/${encodeURIComponent(r.channel)}`)
+  } else {
+    router.push({ path: '/schedule', query: { day: r.day, q: r.title } })
   }
 }
 
 function toggleNotifications() {
   showNotifications.value = !showNotifications.value
+  if (showNotifications.value) refreshNotices()
   showProfile.value = false
 }
 
@@ -175,9 +182,19 @@ function closeProfileOnOutside(e: MouseEvent) {
   }
 }
 
-function goToProfile() {
+function openNotice(n: { channel: string; live: boolean }) {
+  showNotifications.value = false
+  router.push(n.live ? `/live/${encodeURIComponent(n.channel)}` : '/schedule')
+}
+
+function goTo(path: string) {
   showProfile.value = false
-  router.push('/profile')
+  router.push(path)
+}
+
+function switchProfile() {
+  router.push('/')
+  logout()
 }
 
 function goBack() {
@@ -207,31 +224,30 @@ function goBack() {
           <ArrowsPointingOutIcon v-if="!isFullscreen" class="icon" />
           <ArrowsPointingInIcon v-else class="icon" />
         </button>
-        <button class="icon-btn" @click="toggleNotifications">
+        <button class="icon-btn bell" aria-label="Powiadomienia" @click="toggleNotifications">
           <BellIcon class="icon" />
+          <span v-if="notices.length" class="bell-dot" />
         </button>
         <div class="avatar-wrapper">
-          <div class="avatar" @click="toggleProfile">{{ profile.initial }}</div>
+          <div class="avatar" :style="{ background: profile.color }" @click="toggleProfile">{{ profile.initial }}</div>
 
           <Transition name="ctx">
             <div v-if="showProfile" class="profile-dropdown">
               <div class="pd-header">
-                <div class="pd-avatar">{{ profile.initial }}</div>
-                <div class="pd-name">{{ profile.nickname }}</div>
-              </div>
-              <div class="pd-stats">
-                <div class="pd-stat">
-                  <PlayIcon class="pd-stat-icon" />
-                  <span class="pd-stat-val">{{ watchCount }}</span>
-                  <span class="pd-stat-lbl">Obejrzane</span>
-                </div>
-                <div class="pd-stat">
-                  <HeartIcon class="pd-stat-icon" />
-                  <span class="pd-stat-val">{{ favCount }}</span>
-                  <span class="pd-stat-lbl">Zapisane</span>
+                <div class="pd-avatar" :style="{ background: profile.color }">{{ profile.initial }}</div>
+                <div class="pd-id">
+                  <span class="pd-name">{{ profile.nickname }}</span>
+                  <span class="pd-sub">Obejrzane: {{ watchCount }}, zapisane: {{ favCount }}</span>
                 </div>
               </div>
-              <button class="pd-btn" @click="goToProfile">Zobacz więcej</button>
+              <button class="pd-item" @click="goTo('/profile')"><UserIcon class="pd-icon" />Mój profil</button>
+              <button class="pd-item" @click="goTo('/settings')"><Cog6ToothIcon class="pd-icon" />Ustawienia</button>
+              <button class="pd-item" @click="toggleTheme">
+                <SunIcon v-if="theme === 'dark'" class="pd-icon" />
+                <MoonIcon v-else class="pd-icon" />
+                {{ theme === 'dark' ? 'Włącz jasny motyw' : 'Włącz ciemny motyw' }}
+              </button>
+              <button class="pd-item pd-logout" @click="switchProfile"><ArrowRightStartOnRectangleIcon class="pd-icon" />Wyloguj / zmień profil</button>
             </div>
           </Transition>
         </div>
@@ -308,21 +324,15 @@ function goBack() {
                 <XMarkIcon class="close-icon" />
               </button>
             </div>
-            <div class="notif-list">
-              <div class="notif-item">
-                <div class="notif-dot" />
+            <p v-if="!noticesEnabled" class="hint-text">Powiadomienia są wyłączone. Włączysz je w Ustawieniach.</p>
+            <p v-else-if="!notices.length" class="hint-text">Brak powiadomień. Pojawią się, gdy w programie będzie coś w ciągu najbliższych 3 godzin.</p>
+            <div v-else class="notif-list">
+              <div v-for="n in notices" :key="n.id" class="notif-item" @click="openNotice(n)">
+                <div class="notif-dot" :class="{ muted: !n.live }" />
                 <div class="notif-content">
-                  <span class="notif-title">Nowy program na żywo</span>
-                  <span class="notif-desc">Wydarzenia Dnia rozpoczęły się na iTVT</span>
-                  <span class="notif-time">Teraz</span>
-                </div>
-              </div>
-              <div class="notif-item">
-                <div class="notif-dot muted" />
-                <div class="notif-content">
-                  <span class="notif-title">Fast News IT za 30 min</span>
-                  <span class="notif-desc">Nadchodzący program na kanale iTVT</span>
-                  <span class="notif-time">20:00</span>
+                  <span class="notif-title">{{ n.title }}</span>
+                  <span class="notif-desc">{{ n.desc }}</span>
+                  <span class="notif-time">{{ n.time }}</span>
                 </div>
               </div>
             </div>
@@ -334,15 +344,7 @@ function goBack() {
 </template>
 
 <style scoped>
-.topbar {
-  display: flex;
-  align-items: center;
-  height: var(--topbar-height);
-  padding: 0 24px;
-  background: var(--bg-sidebar);
-  border-bottom: 1px solid var(--border-subtle);
-  gap: 24px;
-}
+.topbar { display: flex; align-items: center; height: var(--topbar-height); padding: 0 32px 0 24px; background: var(--bg-sidebar); gap: 16px; }
 
 .topbar-left {
   display: flex;
@@ -351,37 +353,13 @@ function goBack() {
   flex: 0 0 200px;
 }
 
-.logo {
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--text-main);
-  letter-spacing: -0.5px;
-  cursor: pointer;
-  transition: filter 0.2s;
-}
+.logo { font-size: 20px; font-weight: 700; color: var(--text-main); cursor: pointer; transition: color 0.2s; }
 
-.logo:hover { filter: brightness(1.1); }
+.logo:hover { color: var(--text-muted); }
 
-.back-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 50%;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: filter 0.2s, background 0.2s, border-color 0.2s;
-  flex-shrink: 0;
-}
+.back-btn { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: none; border-radius: var(--radius-md); background: transparent; color: var(--text-main); cursor: pointer; transition: background 0.2s; flex-shrink: 0; }
 
-.back-btn:hover {
-  background: var(--accent-red);
-  border-color: var(--accent-red);
-  color: #fff;
-}
+.back-btn:hover { background: var(--bg-hover); }
 
 .back-icon { width: 18px; height: 18px; }
 
@@ -405,53 +383,21 @@ function goBack() {
   pointer-events: none;
 }
 
-.search-input {
-  width: 100%;
-  height: 36px;
-  padding: 0 12px 0 36px;
-  border: none;
-  border-radius: var(--radius-md);
-  background: var(--bg-card);
-  color: var(--text-main);
-  font-family: var(--font-family);
-  font-size: 14px;
-  outline: none;
-  cursor: text;
-}
+.search-input { width: 100%; height: 40px; padding: 0 12px 0 36px; border: none; border-radius: var(--radius-md); background: var(--bg-card); color: var(--text-main); font-family: var(--font-family); font-size: 14px; outline: none; cursor: text; }
 
 .search-input::placeholder { color: var(--text-muted); }
 
-.topbar-right {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex: 0 0 200px;
-  justify-content: flex-end;
-}
+.topbar-right { display: flex; align-items: center; gap: 8px; flex: 0 0 200px; justify-content: flex-end; }
 
-.clock {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-main);
-  font-variant-numeric: tabular-nums;
-}
+.clock { font-size: 14px; font-weight: 600; color: var(--text-muted); font-variant-numeric: tabular-nums; margin-right: 4px; }
 
-.icon-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px; height: 32px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: filter 0.2s;
-}
+.icon-btn { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: none; border-radius: var(--radius-md); background: transparent; color: var(--text-main); cursor: pointer; transition: background 0.2s; }
 
-.icon-btn:hover { filter: brightness(1.1); }
+.icon-btn:hover { background: var(--bg-hover); }
 
 .icon { width: 20px; height: 20px; }
+.bell { position: relative; }
+.bell-dot { position: absolute; top: 9px; right: 10px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-red); }
 
 .avatar {
   width: 32px; height: 32px;
@@ -598,7 +544,7 @@ function goBack() {
   transition: filter 0.2s;
 }
 
-.result-row:hover { filter: brightness(1.1); }
+.result-row:hover { background: var(--bg-hover); }
 
 .result-icon.channel {
   width: 44px; height: 32px;
@@ -666,7 +612,7 @@ function goBack() {
   transition: filter 0.2s;
 }
 
-.notif-item:hover { filter: brightness(1.1); }
+.notif-item:hover { background: var(--bg-hover); }
 
 .notif-dot {
   width: 10px; height: 10px;
@@ -687,52 +633,16 @@ function goBack() {
 /* Profile dropdown */
 .avatar-wrapper { position: relative; }
 
-.profile-dropdown {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  z-index: 10000;
-  min-width: 200px;
-  background: var(--bg-card);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  padding: 16px;
-  box-shadow: 0 8px 30px rgba(0,0,0,0.5);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-}
-
-.pd-header { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-
-.pd-avatar {
-  width: 56px; height: 56px; border-radius: 50%;
-  background: var(--accent-red); color: #fff;
-  font-size: 24px; font-weight: 700;
-  display: flex; align-items: center; justify-content: center;
-}
-
-.pd-name { font-size: 15px; font-weight: 600; color: var(--text-main); }
-
-.pd-stats { display: flex; gap: 20px; width: 100%; justify-content: center; }
-
-.pd-stat { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-
-.pd-stat-icon { width: 18px; height: 18px; color: var(--accent-red); }
-.pd-stat-val { font-size: 18px; font-weight: 700; color: var(--text-main); }
-.pd-stat-lbl { font-size: 10px; color: var(--text-muted); }
-
-.pd-btn {
-  width: 100%; padding: 8px;
-  border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);
-  background: transparent; color: var(--text-main);
-  font-size: 13px; font-weight: 500;
-  cursor: pointer; transition: filter 0.2s;
-  text-align: center;
-}
-
-.pd-btn:hover { filter: brightness(1.1); }
+.profile-dropdown { position: absolute; top: calc(100% + 8px); right: 0; z-index: 10000; width: 272px; background: var(--bg-card); border: 1px solid var(--border-focus); border-radius: var(--radius-md); padding: 6px; box-shadow: 0 12px 40px rgba(0,0,0,0.45); display: flex; flex-direction: column; gap: 2px; }
+.pd-header { display: flex; align-items: center; gap: 12px; padding: 10px 10px 12px; margin-bottom: 4px; border-bottom: 1px solid var(--border-subtle); }
+.pd-avatar { width: 40px; height: 40px; flex-shrink: 0; border-radius: var(--radius-md); background: var(--accent-red); color: #fff; font-size: 18px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.pd-id { display: flex; flex-direction: column; min-width: 0; }
+.pd-name { font-size: 14px; font-weight: 700; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pd-sub { font-size: 12px; color: var(--text-muted); }
+.pd-item { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 10px; border: none; border-radius: var(--radius-sm); background: transparent; color: var(--text-main); font-size: 14px; text-align: left; cursor: pointer; }
+.pd-item:hover { background: var(--bg-hover); }
+.pd-logout { border-top: 1px solid var(--border-subtle); border-radius: 0 0 var(--radius-sm) var(--radius-sm); margin-top: 4px; }
+.pd-icon { width: 18px; height: 18px; color: var(--text-muted); }
 
 .ctx-enter-active { transition: opacity 0.15s ease, transform 0.12s ease; }
 .ctx-leave-active { transition: opacity 0.1s ease; }

@@ -43,7 +43,7 @@ https://desktop-app.itvt.xyz/apps?path=/vod
 
 Aplikacja desktopowa wysyła User-Agent:
 ```
-iTVT Desktop App v2.0
+iTVT Desktop App v3.0
 ```
 
 Możesz użyć tego do ukrycia przycisku "Otwórz w aplikacji" wewnątrz samej aplikacji:

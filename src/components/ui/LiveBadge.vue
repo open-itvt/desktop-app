@@ -6,19 +6,7 @@
 </template>
 
 <style scoped>
-.live-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
-  border-radius: 4px;
-  background: var(--accent-red);
-  color: #fff;
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
+.live-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 6px; background: var(--live-bg, var(--accent-red)); color: #fff; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; }
 
 .live-dot {
   width: 6px;

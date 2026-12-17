@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import TopBar from '@/components/layout/TopBar.vue'
+import ProfileGate from '@/components/profile/ProfileGate.vue'
+import { useProfile } from '@/composables/useProfile'
 import Sidebar from '@/components/layout/Sidebar.vue'
 import ContextMenu from '@/components/ui/ContextMenu.vue'
 import { useTheme } from '@/composables/useTheme'
@@ -8,6 +10,7 @@ import { useDeepLink } from '@/composables/useDeepLink'
 import { useConnectivity } from '@/composables/useConnectivity'
 
 useTheme()
+const { activeId } = useProfile()
 useDeepLink()
 useConnectivity()
 
@@ -25,14 +28,16 @@ function blockSelectAll(e: KeyboardEvent) {
 </script>
 
 <template>
-  <div class="app-layout">
+  <ProfileGate v-if="!activeId" />
+  <!-- keyed: switching profiles remounts everything that read the previous profile's data -->
+  <div v-else :key="activeId" class="app-layout">
     <TopBar class="app-topbar" />
     <Sidebar class="app-sidebar" />
     <main class="app-main">
       <router-view />
     </main>
-    <ContextMenu />
   </div>
+  <ContextMenu />
 </template>
 
 <style scoped>

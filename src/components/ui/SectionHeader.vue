@@ -14,18 +14,9 @@ defineProps<{
 </template>
 
 <style scoped>
-.section-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
-}
+.section-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
 
-.section-title {
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--text-main);
-}
+.section-title { font-size: 22px; font-weight: 700; color: var(--text-muted); }
 
 .section-actions {
   display: flex;

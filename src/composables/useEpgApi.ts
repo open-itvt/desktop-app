@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import type { VodItem } from '@/types'
 
-const API_BASE = 'https://api.itvt.xyz'
+export const API_BASE = 'https://api.itvt.xyz'
 
 export interface EpgProgram {
   id: string
@@ -19,16 +19,8 @@ export interface ApiChannel {
   epg: EpgProgram[]
 }
 
-export interface ChannelInfo {
-  id: string
-  name: string
-  slug: string
-}
-
 const apiError = ref(false)
 let errorTimeout: ReturnType<typeof setTimeout> | undefined
-
-const channelSlugMap = ref<Record<string, string>>({})
 
 export function useApiError() {
   function showError() {
@@ -38,36 +30,6 @@ export function useApiError() {
   }
   function hideError() { apiError.value = false; clearTimeout(errorTimeout) }
   return { apiError, showError, hideError }
-}
-
-export async function fetchChannels(): Promise<ChannelInfo[]> {
-  try {
-    const res = await fetch(`${API_BASE}/api/channels`, { signal: AbortSignal.timeout(5000) })
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    const list: any[] = await res.json()
-    const channels = list.map((ch: any) => ({
-      id: ch.id, name: ch.name,
-      slug: ch.channelSlug || ch.slug || ch.name.toLowerCase().replace(/\s+/g, '-'),
-    }))
-    const map: Record<string, string> = {}
-    for (const ch of channels) map[ch.name] = ch.slug
-    channelSlugMap.value = map
-    return channels
-  } catch (e) {
-    console.warn('Channels API failed, using fallback:', e)
-    const fb: ChannelInfo[] = [
-      { id: 'itvt', name: 'iTVT', slug: 'itvt' },
-      { id: 'oliwier', name: 'Oliwier Stream', slug: 'o-stream' },
-    ]
-    const map: Record<string, string> = {}
-    for (const ch of fb) map[ch.name] = ch.slug
-    channelSlugMap.value = map
-    return fb
-  }
-}
-
-export function getChannelSlug(channelName: string): string {
-  return channelSlugMap.value[channelName] || channelName.toLowerCase().replace(/\s+/g, '-')
 }
 
 export function filterEpgByDay(channels: ApiChannel[], dayOffset: number): ApiChannel[] {
@@ -81,19 +43,18 @@ export function filterEpgByDay(channels: ApiChannel[], dayOffset: number): ApiCh
   })).filter(ch => ch.epg.length > 0)
 }
 
-export function getUpcomingForChannel(channels: ApiChannel[], channelName: string, count = 4) {
-  const ch = channels.find(c => c.name === channelName)
-  if (!ch) return []
-  const now = new Date()
-  return ch.epg
-    .filter(p => new Date(p.end) > now)
+// _virtual entries are all-day placeholders from the API, not real programmes
+export function realProgrammes(channel: ApiChannel | undefined): EpgProgram[] {
+  return (channel?.epg ?? [])
+    .filter(p => !p._virtual)
     .sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime())
-    .slice(0, count)
-    .map(p => ({
-      time: new Date(p.start).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }),
-      title: p.title,
-    }))
 }
+
+export function onAir(channel: ApiChannel | undefined, now = new Date()) {
+  return realProgrammes(channel).find(p => now >= new Date(p.start) && now < new Date(p.end))
+}
+
+export const hhmm = (d: string) => new Date(d).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })
 
 export async function fetchEpg(query?: string): Promise<ApiChannel[]> {
   try {
@@ -117,34 +78,31 @@ export async function fetchVod(query?: string): Promise<VodItem[]> {
   } catch (e) {
     console.warn('VOD API failed, using fallback:', e)
     useApiError().showError()
-    return fallbackVod()
+    return []
   }
+}
+
+/** Odysee claim ids are hex; anything else gets a stable hash so saved items survive a restart */
+export function vodId(claimId: string): number {
+  const hex = parseInt(claimId.slice(0, 8), 16)
+  if (hex) return hex
+  let h = 0
+  for (const c of claimId) h = (h * 31 + c.charCodeAt(0)) >>> 0
+  return h
 }
 
 function mapApi(api: any): VodItem {
   const ts = api.releaseTime || 0
   return {
-    id: parseInt(api.id?.slice(0, 8) || '0', 16) || Math.random(),
+    id: vodId(api.id || ''),
     title: api.title || '',
     programName: (api.title || '').replace(/#\d+\s*\|\s*.*$/, '').trim() || api.title || '',
     part: 0, programSlug: '',
     videoName: api.name || '',
     claimId: api.id || '',
+    url: api.url || '',
     thumbnailUrl: api.thumbnail ? `${API_BASE}${api.thumbnail}` : '',
     date: ts ? new Date(ts * 1000).toISOString().split('T')[0] : undefined,
     releaseTime: ts, views: 0,
   }
-}
-
-function fallbackVod(): VodItem[] {
-  return [
-    { id: 101, title: 'Retro time #5 | 28.11.24', programName: 'Retro Time', part: 5, programSlug: 'retro-time',
-      videoName: 'retrotime_28.11.24', claimId: 'a4052396df05e011d2cbbbb0b16a00238fd54fcd',
-      thumbnailUrl: 'https://thumbnails.odycdn.com/card/s:640:360/quality:85/plain/https://odysee.com/retrotime_28.11.24/a4052396df05e011d2cbbbb0b16a00238fd54fcd',
-      date: '2024-11-28', releaseTime: 1732752000, views: 120 },
-    { id: 102, title: 'Retro time #4 | 21.11.24', programName: 'Retro Time', part: 4, programSlug: 'retro-time',
-      videoName: 'retrotime_21.11.24', claimId: 'a4052396df05e011d2cbbbb0b16a00238fd54fc',
-      thumbnailUrl: 'https://thumbnails.odycdn.com/card/s:640:360/quality:85/plain/https://odysee.com/retrotime_21.11.24/a4052396df05e011d2cbbbb0b16a00238fd54fc',
-      date: '2024-11-21', releaseTime: 1732147200, views: 85 },
-  ]
 }

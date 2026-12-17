@@ -1,13 +1,23 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap');
 
 :root {
   --font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  --sidebar-width: 64px;
-  --topbar-height: 56px;
+  --sidebar-width: 80px;
+  --topbar-height: 64px;
   --epgbar-height: 80px;
   --radius-sm: 6px;
   --radius-md: 8px;
-  --radius-lg: 12px;
+  --radius-lg: 8px;
+  --font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  --brand-green: #15bf7a;
+
+  /* Player surfaces (web-player layout, iVOD red accent): always dark, in both themes */
+  --p-bg: #000;
+  --p-panel: #15161a;
+  --p-text: #f3f4f6;
+  --p-muted: #9ca3af;
+  --p-line: rgba(255, 255, 255, 0.1);
+  --p-accent: #a81414;
 }
 
 .theme-dark {
@@ -15,12 +25,13 @@
   --bg-sidebar: #0f0f11;
   --bg-card: #161416;
   --accent-red: #a81414;
-  --accent-red-muted: #450a0a;
-  --border-subtle: #ffffff1f;
+  --accent-red-muted: #a8141433;
+  --bg-hover: #ffffff1a;
+  --border-subtle: #ffffff14;
   --border-focus: #ffffff4d;
   --text-main: #ffffff;
   --text-muted: #bcbcc4;
-  --text-dark: #555555;
+  --text-dark: #86868f;
 }
 
 .theme-light {
@@ -28,7 +39,8 @@
   --bg-sidebar: #e4e4e7;
   --bg-card: #ffffff;
   --accent-red: #be123c;
-  --accent-red-muted: #fce4ec;
+  --accent-red-muted: #be123c1f;
+  --bg-hover: #0000000f;
   --border-subtle: #d4d4d8;
   --border-focus: #a1a1aa;
   --text-main: #18181b;
@@ -76,4 +88,20 @@ body {
 
 ::-webkit-scrollbar-thumb:hover {
   background: var(--text-muted);
+}
+
+button {
+  font-family: var(--font-family);
+}
+
+:focus-visible {
+  outline: 2px solid var(--text-main);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

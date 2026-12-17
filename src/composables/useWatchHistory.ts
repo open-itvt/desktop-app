@@ -1,22 +1,20 @@
+import { userKey } from '@/composables/useProfile'
+
 const KEY = 'ivod_watch_history'
 
 function read(): string[] {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = localStorage.getItem(userKey(KEY))
     return raw ? JSON.parse(raw) : []
   } catch { return [] }
 }
 
 function write(ids: string[]) {
-  try { localStorage.setItem(KEY, JSON.stringify(ids)) } catch { /* ignore */ }
+  try { localStorage.setItem(userKey(KEY), JSON.stringify(ids)) } catch { /* ignore */ }
 }
 
 export function recordWatch(id: string) {
-  const ids = read()
-  if (!ids.includes(id)) {
-    ids.push(id)
-    write(ids)
-  }
+  write([...read().filter(x => x !== id), id])
 }
 
 export function getWatchCount(): number {

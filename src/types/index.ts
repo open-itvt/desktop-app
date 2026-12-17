@@ -4,12 +4,6 @@ export interface Channel {
   timeRange: string
 }
 
-export interface EpgEntry {
-  time: string
-  title: string
-  isLive: boolean
-}
-
 export interface VodItem {
   id: number
   title: string
@@ -18,15 +12,11 @@ export interface VodItem {
   programSlug: string
   videoName: string
   claimId: string
+  url?: string
   thumbnailUrl: string
   date: string | undefined
   releaseTime: number
   views: number
-}
-
-export interface UpcomingProgram {
-  time: string
-  title: string
 }
 
 export interface NavItem {

@@ -1,94 +1,67 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeftIcon } from '@heroicons/vue/24/outline'
+import { ref, computed, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { BookmarkIcon } from '@heroicons/vue/24/outline'
+import { BookmarkIcon as BookmarkSolid } from '@heroicons/vue/24/solid'
+import { fetchVod, vodId } from '@/composables/useEpgApi'
+import { getBookmarks, toggleBookmark } from '@/composables/useBookmarks'
+import { recordWatch } from '@/composables/useWatchHistory'
+import type { VodItem } from '@/types'
 
 const route = useRoute()
-const router = useRouter()
-
 const videoName = computed(() => route.params.videoName as string)
 const claimId = computed(() => route.params.claimId as string)
-const embedUrl = computed(() =>
-  `https://odysee.com/$/embed/${videoName.value}/${claimId.value}`
-)
+
+const item = ref<VodItem>()
+const saved = ref(false)
+const embedUrl = ref('')
+
+// Odysee claims can be embedded directly; other videos only through the address the API gives
+const isOdysee = (id: string) => /^[0-9a-f]{40}$/.test(id)
+
+watch(claimId, async (id) => {
+  if (!id) return
+  item.value = undefined
+  saved.value = getBookmarks().includes(vodId(id))
+  embedUrl.value = isOdysee(id) ? `https://odysee.com/$/embed/${videoName.value}/${id}` : ''
+  recordWatch(`vod:${vodId(id)}`)
+  item.value = (await fetchVod()).find(v => v.claimId === id)
+  if (!isOdysee(id)) embedUrl.value = item.value?.url ?? ''
+}, { immediate: true })
+
+function onBookmark() {
+  saved.value = toggleBookmark(vodId(claimId.value))
+}
 </script>
 
 <template>
   <div class="watch-view">
-    <div class="watch-topbar">
-      <button class="back-btn" @click="router.push('/vod')">
-        <ArrowLeftIcon class="back-icon" />
+    <div class="watch-bar">
+      <h1 class="watch-title">{{ item?.title ?? videoName }}</h1>
+      <button class="save-btn" :aria-pressed="saved" @click="onBookmark">
+        <BookmarkSolid v-if="saved" class="save-icon" />
+        <BookmarkIcon v-else class="save-icon" />
+        {{ saved ? 'Zapisane' : 'Zapisz' }}
       </button>
-      <span class="watch-title">Odtwarzacz VOD</span>
     </div>
-
-    <div class="player-wrap">
-      <iframe
-        :src="embedUrl"
-        class="player-iframe"
-        allowfullscreen
-        allow="autoplay; encrypted-media; fullscreen"
-      />
-    </div>
+    <iframe
+      v-if="embedUrl"
+      :src="embedUrl"
+      class="player-iframe"
+      allowfullscreen
+      allow="autoplay; encrypted-media; fullscreen"
+    />
+    <p v-else class="missing">Nie udało się otworzyć tego filmu.</p>
   </div>
 </template>
 
 <style scoped>
-.watch-view {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  background: #000;
-}
-
-.watch-topbar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 20px;
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 10;
-  background: linear-gradient(180deg, rgba(0,0,0,0.85) 0%, transparent 100%);
-}
-
-.back-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  border: 1px solid rgba(255,255,255,0.3);
-  background: transparent;
-  color: #fff;
-  cursor: pointer;
-  transition: background 0.2s;
-}
-
-.back-btn:hover { background: rgba(255,255,255,0.15); }
-
-.back-icon { width: 20px; height: 20px; }
-
-.watch-title {
-  font-size: 16px;
-  font-weight: 600;
-  color: #fff;
-}
-
-.player-wrap {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #000;
-}
-
-.player-iframe {
-  width: 100%;
-  height: 100%;
-  border: none;
-}
+.watch-view { display: flex; flex-direction: column; height: 100%; background: var(--p-bg); color: var(--p-text); }
+.watch-bar { display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 6px 16px; border-bottom: 1px solid var(--p-line); }
+.watch-title { flex: 1; min-width: 0; font-family: var(--font-display); font-size: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.save-btn { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border: 1px solid var(--p-line); border-radius: 10px; background: none; color: var(--p-text); font-size: 14px; font-weight: 600; cursor: pointer; flex-shrink: 0; }
+.save-btn:hover { background: rgba(255,255,255,0.1); }
+.save-icon { width: 18px; height: 18px; }
+.player-iframe { flex: 1; width: 100%; border: none; }
+.missing { margin: auto; color: var(--p-muted); }
 </style>

@@ -119,10 +119,7 @@ async function takeScreenshot() {
   user-select: none;
 }
 
-.ctx-item:hover {
-  background: var(--accent-red);
-  color: #fff;
-}
+.ctx-item:hover { background: var(--bg-hover); }
 
 .ctx-enter-active { transition: opacity 0.15s ease, transform 0.12s ease; }
 .ctx-leave-active { transition: opacity 0.1s ease; }

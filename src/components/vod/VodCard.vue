@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { PlayIcon, BookmarkIcon, BookmarkSlashIcon, CalendarDaysIcon, EyeIcon } from '@heroicons/vue/24/outline'
 import type { VodItem } from '@/types'
-import { recordWatch } from '@/composables/useWatchHistory'
+import { getBookmarks, toggleBookmark } from '@/composables/useBookmarks'
 
 const props = defineProps<{
   item: VodItem
@@ -11,36 +11,13 @@ const props = defineProps<{
 }>()
 
 const router = useRouter()
-const BKS_KEY = 'ivod_bookmarks'
+const bookmarked = ref(getBookmarks().includes(props.item.id))
 
-function isBookmarked(): boolean {
-  try {
-    const raw = localStorage.getItem(BKS_KEY)
-    if (!raw) return false
-    const ids: number[] = JSON.parse(raw)
-    return ids.includes(props.item.id)
-  } catch { return false }
-}
-
-const bookmarked = ref(isBookmarked())
-
-function toggleBookmark() {
-  try {
-    const raw = localStorage.getItem(BKS_KEY)
-    let ids: number[] = raw ? JSON.parse(raw) : []
-    if (bookmarked.value) {
-      ids = ids.filter(id => id !== props.item.id)
-    } else {
-      ids.push(props.item.id)
-    }
-    localStorage.setItem(BKS_KEY, JSON.stringify(ids))
-    bookmarked.value = !bookmarked.value
-    window.dispatchEvent(new CustomEvent('bookmark-changed'))
-  } catch { /* ignore */ }
+function onBookmark() {
+  bookmarked.value = toggleBookmark(props.item.id)
 }
 
 function openPlayer() {
-  recordWatch(`vod:${props.item.id}`)
   router.push(`/watch/${encodeURIComponent(props.item.videoName)}/${encodeURIComponent(props.item.claimId)}`)
 }
 </script>
@@ -76,7 +53,7 @@ function openPlayer() {
           <PlayIcon class="action-icon" />
           <span v-if="!compact">Odtwórz</span>
         </button>
-        <button class="action-btn" :class="bookmarked ? 'saved' : 'secondary'" @click.stop="toggleBookmark">
+        <button class="action-btn" :class="bookmarked ? 'saved' : 'secondary'" @click.stop="onBookmark">
           <BookmarkSlashIcon v-if="bookmarked" class="action-icon" />
           <BookmarkIcon v-else class="action-icon" />
           <span v-if="!compact">{{ bookmarked ? 'Zapisane' : 'Zapisz' }}</span>
@@ -87,37 +64,19 @@ function openPlayer() {
 </template>
 
 <style scoped>
-.vod-card {
-  flex: 0 0 220px;
-  border-radius: var(--radius-md);
-  background: var(--bg-card);
-  border: 1px solid var(--border-subtle);
-  overflow: hidden;
-  transition: filter 0.2s;
-}
+.vod-card { flex: 0 0 240px; display: flex; flex-direction: column; padding: 12px; border-radius: var(--radius-md); background: var(--bg-card); overflow: hidden; transition: filter 0.2s; }
 
 .vod-card:hover { filter: brightness(1.1); }
 
-.card-thumbnail {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  overflow: hidden;
-  background: #000;
-  cursor: pointer;
-}
+.card-thumbnail { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--radius-sm); background: #000; cursor: pointer; }
 
 .thumb-img { width: 100%; height: 100%; object-fit: cover; }
 
-.thumb-placeholder {
-  width: 100%; height: 100%;
-  display: flex; align-items: center; justify-content: center;
-  background: linear-gradient(135deg, #161416 0%, #1c1c1f 100%);
-}
+.thumb-placeholder { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: #000; }
 
 .thumb-text { font-size: 28px; font-weight: 700; color: var(--accent-red); opacity: 0.4; }
 
-.card-body { padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.card-body { flex: 1; padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
 
 .card-title {
   font-size: 14px; font-weight: 700; color: var(--text-main);
@@ -127,28 +86,23 @@ function openPlayer() {
 
 .card-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
-.meta-item { display: flex; align-items: center; gap: 3px; font-size: 11px; color: var(--text-muted); }
+.meta-item { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-muted); }
 .meta-icon { width: 13px; height: 13px; }
 
-.card-actions { display: flex; gap: 6px; margin-top: 2px; }
+.card-actions { display: flex; gap: 8px; margin-top: auto; padding-top: 4px; }
 
 .card-actions.compact { gap: 4px; margin-top: 4px; }
 
-.action-btn {
-  flex: 1;
-  display: flex; align-items: center; justify-content: center; gap: 4px;
-  padding: 6px 10px; border: none; border-radius: var(--radius-sm);
-  font-size: 11px; font-weight: 600; cursor: pointer; transition: filter 0.2s;
-}
+.action-btn { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 8px; border: 1px solid transparent; border-radius: var(--radius-md); font-size: 12px; font-weight: 600; cursor: pointer; transition: filter 0.2s, border-color 0.2s; }
 
 .action-btn.primary { background: var(--accent-red); color: #fff; }
 .action-btn.primary:hover { filter: brightness(0.85); }
 
-.action-btn.secondary { background: transparent; border: 1px solid var(--border-subtle); color: var(--text-muted); }
-.action-btn.secondary:hover { filter: brightness(1.1); }
+.action-btn.secondary { background: transparent; border-color: var(--border-focus); color: var(--text-muted); }
+.action-btn.secondary:hover { border-color: var(--text-muted); color: var(--text-main); }
 
-.action-btn.saved { background: var(--accent-red-muted); border: 1px solid var(--accent-red); color: var(--accent-red); }
+.action-btn.saved { background: var(--accent-red-muted); border-color: var(--accent-red); color: var(--text-main); }
 .action-btn.saved:hover { filter: brightness(1.1); }
 
-.action-icon { width: 12px; height: 12px; }
+.action-icon { width: 14px; height: 14px; flex-shrink: 0; }
 </style>

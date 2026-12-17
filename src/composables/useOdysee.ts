@@ -2,8 +2,6 @@ import type { VodItem } from '@/types'
 
 const API_URL = 'https://api.lbry.tv/api/v1/proxy'
 const CHANNEL = '@itvt:9'
-const CACHE_KEY = 'ivod_vod_cache'
-const CACHE_TTL = 12 * 60 * 60 * 1000
 
 interface LbryClaim {
   name: string
@@ -16,11 +14,6 @@ interface LbryClaim {
     stream_type?: string
     source?: { media_type?: string; duration?: number }
   }
-}
-
-interface CacheData {
-  timestamp: number
-  items: VodItem[]
 }
 
 function slugify(text: string): string {
@@ -104,76 +97,4 @@ export async function searchVideos(query: string): Promise<VodItem[]> {
     console.warn('Search failed:', err)
     return []
   }
-}
-
-export async function fetchChannelVideos(): Promise<VodItem[]> {
-  const cached = readCache()
-  if (cached) return cached
-
-  try {
-    const response = await fetch(API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        method: 'claim_search',
-        params: {
-          channel: CHANNEL,
-          claim_type: 'stream',
-          page_size: 50,
-          order_by: ['release_time'],
-        },
-      }),
-    })
-
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
-
-    const data = await response.json()
-    const claims: LbryClaim[] = data?.result?.items ?? []
-
-    const items = claims
-      .map(mapClaimToVodItem)
-      .filter((v): v is VodItem => v !== null)
-
-    writeCache(items)
-    return items
-  } catch (err) {
-    console.warn('Odysee API failed, using fallback:', err)
-    return getFallback()
-  }
-}
-
-function readCache(): VodItem[] | null {
-  try {
-    const raw = localStorage.getItem(CACHE_KEY)
-    if (!raw) return null
-    const data: CacheData = JSON.parse(raw)
-    if (Date.now() - data.timestamp < CACHE_TTL) {
-      return data.items
-    }
-  } catch { /* ignore */ }
-  return null
-}
-
-function writeCache(items: VodItem[]) {
-  try {
-    const data: CacheData = { timestamp: Date.now(), items }
-    localStorage.setItem(CACHE_KEY, JSON.stringify(data))
-  } catch { /* ignore */ }
-}
-
-function getFallback(): VodItem[] {
-  return [
-    {
-      id: 101, title: 'Retro time #5 | 28.11.24', programName: 'Retro Time', part: 5, programSlug: 'retro-time',
-      videoName: 'retrotime_28.11.24', claimId: 'a4052396df05e011d2cbbbb0b16a00238fd54fcd',
-      thumbnailUrl: 'https://thumbnails.odycdn.com/card/s:640:360/quality:85/plain/https://odysee.com/retrotime_28.11.24/a4052396df05e011d2cbbbb0b16a00238fd54fcd',
-      date: '2024-11-28', releaseTime: 1732752000, views: 120,
-    },
-    {
-      id: 102, title: 'Retro time #4 | 21.11.24', programName: 'Retro Time', part: 4, programSlug: 'retro-time',
-      videoName: 'retrotime_21.11.24', claimId: 'a4052396df05e011d2cbbbb0b16a00238fd54fc',
-      thumbnailUrl: 'https://thumbnails.odycdn.com/card/s:640:360/quality:85/plain/https://odysee.com/retrotime_21.11.24/a4052396df05e011d2cbbbb0b16a00238fd54fc',
-      date: '2024-11-21', releaseTime: 1732147200, views: 85,
-    },
-  ]
 }

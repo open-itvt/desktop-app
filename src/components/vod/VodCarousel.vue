@@ -28,7 +28,7 @@ function toggleFilter() { showFilter.value = !showFilter.value }
   <section class="vod-carousel">
     <ApiErrorBanner :visible="apiError" @close="hideError" />
 
-    <SectionHeader title="BIBLIOTEKA VOD: NOWE I POLECANE">
+    <SectionHeader title="Nowe i polecane w VOD">
       <template #actions>
         <div class="dropdown-wrapper">
           <button class="btn" :class="{ active: showFilter }" @click="toggleFilter">Filtry</button>
@@ -49,8 +49,8 @@ function toggleFilter() { showFilter.value = !showFilter.value }
 .vod-carousel { padding: 24px 0; }
 .carousel-track { display: flex; gap: 16px; overflow-x: auto; padding-bottom: 8px; scroll-behavior: smooth; scrollbar-width: thin; }
 .carousel-track::-webkit-scrollbar { height: 4px; }
-.btn { padding: 6px 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); font-size: 13px; font-weight: 500; cursor: pointer; transition: filter 0.2s; }
-.btn:hover, .btn.active { filter: brightness(1.1); }
+.btn { padding: 8px 14px; border: 1px solid var(--border-focus); border-radius: var(--radius-md); background: transparent; color: var(--text-muted); font-size: 13px; font-weight: 600; cursor: pointer; transition: color 0.2s, border-color 0.2s; }
+.btn:hover, .btn.active { color: var(--text-main); border-color: var(--text-muted); }
 .dropdown-wrapper { position: relative; }
 .dropdown-panel { position: absolute; top: calc(100% + 4px); right: 0; min-width: 220px; background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 8px; z-index: 50; box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
 .filter-input { width: 100%; padding: 8px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-main); color: var(--text-main); font-family: var(--font-family); font-size: 13px; outline: none; }
