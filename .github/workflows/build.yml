@@ -73,7 +73,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: aarch64-apple-darwin }
       - run: pnpm install --frozen-lockfile
-      - run: pnpm tauri build
+      - name: Build Tauri (macOS)
+        run: bash scripts/ci/macos-build.sh
         env:
           TAURI_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
           TAURI_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
@@ -99,7 +100,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Install create-dmg
         run: brew install create-dmg 2>/dev/null || true
-      - run: pnpm tauri build
+      - name: Build Tauri (macOS)
+        run: bash scripts/ci/macos-build.sh
         env:
           TAURI_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
           TAURI_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
