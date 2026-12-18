@@ -13,6 +13,7 @@ export interface VodItem {
   videoName: string
   claimId: string
   url?: string
+  exclusive?: { publicAt: number }
   thumbnailUrl: string
   date: string | undefined
   releaseTime: number

@@ -11,7 +11,7 @@ const pages = [
     'Dane o aktywności: lista zapisanych filmów, historia oglądania, motyw.',
     'Dane techniczne: typ urządzenia, wersja aplikacji (przekazywane do API Odysee).',
   ] },
-  { title: 'Pliki cookie', icon: FingerPrintIcon, text: ['Nie używamy cookies śledzących. Używamy localStorage do ustawień i zapisanych filmów. Dane nie są wysyłane poza:'], items: ['api.itvt.xyz (kanały, program i biblioteka VOD)', 'api.lbry.tv (wyszukiwanie VOD)', 'odysee.com i player-itv.itvt.xyz (odtwarzacze)', 'video-itv.itvt.xyz (strumieniowanie HLS)'] },
+  { title: 'Pliki cookie', icon: FingerPrintIcon, text: ['Nie używamy cookies śledzących. Używamy localStorage do ustawień i zapisanych filmów. Dane nie są wysyłane poza:'], items: ['api.itvt.xyz (kanały, program, VOD i rejestracja instalacji dla Exclusive)', 'assets-vod.itvt.xyz (filmy z serwera iTVT)', 'api.lbry.tv (wyszukiwanie VOD)', 'odysee.com i player-itv.itvt.xyz (odtwarzacze)', 'video-itv.itvt.xyz (strumieniowanie HLS)'] },
   { title: 'Podstawa prawna', icon: ScaleIcon, text: ['Dane lokalne służą wyłącznie do świadczenia usługi (art. 6 ust. 1 lit. b RODO). Bez profilowania i marketingu.'] },
   { title: 'Twoje prawa', icon: CheckBadgeIcon, text: ['Masz prawo dostępu, sprostowania i usunięcia danych. Dane można usunąć w Ustawieniach, opcją „Wyczyść pamięć podręczną”.'] },
   { title: 'Kontakt', icon: EnvelopeIcon, text: ['W sprawach prywatności: kontakt@itvt.xyz', 'Ostatnia aktualizacja: grudzień 2026'] },

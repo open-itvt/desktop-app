@@ -69,12 +69,18 @@ export async function fetchEpg(query?: string): Promise<ApiChannel[]> {
   }
 }
 
+/** Server clock minus this computer's clock */
+export let serverSkewMs = 0
+
 export async function fetchVod(query?: string): Promise<VodItem[]> {
   try {
-    const url = query ? `${API_BASE}/api/vod?q=${encodeURIComponent(query)}` : `${API_BASE}/api/vod`
+    // v=4 lists Exclusive films too, as announcements without a playback address
+    const url = `${API_BASE}/api/vod?v=4${query ? `&q=${encodeURIComponent(query)}` : ''}`
     const res = await fetch(url, { signal: AbortSignal.timeout(5000) })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    return ((await res.json()).items ?? []).map(mapApi)
+    const body = await res.json()
+    if (typeof body.serverTime === 'number') serverSkewMs = body.serverTime * 1000 - Date.now()
+    return (body.items ?? []).map(mapApi)
   } catch (e) {
     console.warn('VOD API failed, using fallback:', e)
     useApiError().showError()
@@ -98,9 +104,10 @@ function mapApi(api: any): VodItem {
     title: api.title || '',
     programName: (api.title || '').replace(/#\d+\s*\|\s*.*$/, '').trim() || api.title || '',
     part: 0, programSlug: '',
-    videoName: api.name || '',
+    videoName: api.name || api.id || '',
     claimId: api.id || '',
     url: api.url || '',
+    exclusive: api.exclusive,
     thumbnailUrl: api.thumbnail ? `${API_BASE}${api.thumbnail}` : '',
     date: ts ? new Date(ts * 1000).toISOString().split('T')[0] : undefined,
     releaseTime: ts, views: 0,

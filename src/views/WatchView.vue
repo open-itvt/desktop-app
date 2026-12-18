@@ -7,6 +7,8 @@ import { fetchVod, vodId } from '@/composables/useEpgApi'
 import { getBookmarks, toggleBookmark } from '@/composables/useBookmarks'
 import { recordWatch } from '@/composables/useWatchHistory'
 import type { VodItem } from '@/types'
+import ExclusivePlayer from '@/components/vod/ExclusivePlayer.vue'
+import { isExclusive, PLAYER_ORIGIN } from '@/composables/useExclusive'
 
 const route = useRoute()
 const videoName = computed(() => route.params.videoName as string)
@@ -14,15 +16,28 @@ const claimId = computed(() => route.params.claimId as string)
 
 const item = ref<VodItem>()
 const saved = ref(false)
-const PLAYER_VOD_URL = 'https://player-itv.itvt.xyz/vod'
-const embedUrl = computed(() => claimId.value ? `${PLAYER_VOD_URL}/${encodeURIComponent(claimId.value)}?accent=a81414` : '')
+const loaded = ref(false)
+const exclusive = computed(() => (isExclusive(item.value) ? item.value : undefined))
+
+// Recordings hosted on Odysee are embedded straight from there, everything else goes through the iTVT player
+const isOdysee = computed(() =>
+  item.value ? (item.value.url ?? '').includes('odysee.com') : /^[0-9a-f]{40}$/.test(claimId.value)
+)
+const embedUrl = computed(() => {
+  if (!claimId.value) return ''
+  return isOdysee.value
+    ? `https://odysee.com/$/embed/${encodeURIComponent(videoName.value)}/${encodeURIComponent(claimId.value)}`
+    : `${PLAYER_ORIGIN}/vod/${encodeURIComponent(claimId.value)}?accent=A81414`
+})
 
 watch(claimId, async (id) => {
   if (!id) return
   item.value = undefined
+  loaded.value = false
   saved.value = getBookmarks().includes(vodId(id))
   recordWatch(`vod:${vodId(id)}`)
   item.value = (await fetchVod()).find(v => v.claimId === id)
+  loaded.value = true
 }, { immediate: true })
 
 function onBookmark() {
@@ -40,8 +55,10 @@ function onBookmark() {
         {{ saved ? 'Zapisane' : 'Zapisz' }}
       </button>
     </div>
+    <p v-if="!loaded" class="missing">Ładowanie…</p>
+    <ExclusivePlayer v-else-if="exclusive" :key="exclusive.claimId" :item="exclusive" />
     <iframe
-      v-if="embedUrl"
+      v-else-if="embedUrl"
       :src="embedUrl"
       class="player-iframe"
       allowfullscreen

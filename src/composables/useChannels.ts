@@ -7,7 +7,7 @@ export interface ChannelInfo {
   slug: string
 }
 
-export const PLAYER_BASE_URL = 'https://player-itv.itvt.xyz/channels'
+export const liveUrl = (slug: string) => `https://player-itv.itvt.xyz/?channel=${encodeURIComponent(slug)}&accent=A81414`
 export const hlsUrl = (slug: string) => `https://video-itv.itvt.xyz/live/${slug}/index.m3u8`
 
 // Last answer from the API, so the list survives a short outage

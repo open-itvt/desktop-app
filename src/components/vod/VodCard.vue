@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { PlayIcon, BookmarkIcon, BookmarkSlashIcon, CalendarDaysIcon, EyeIcon } from '@heroicons/vue/24/outline'
 import type { VodItem } from '@/types'
 import { getBookmarks, toggleBookmark } from '@/composables/useBookmarks'
+import { isExclusive, publicDate } from '@/composables/useExclusive'
 
 const props = defineProps<{
   item: VodItem
@@ -35,6 +36,7 @@ function openPlayer() {
       <div v-else class="thumb-placeholder">
         <span class="thumb-text">{{ item.title.charAt(0) }}</span>
       </div>
+      <span v-if="isExclusive(item)" class="exclusive-tag" :title="`Publicznie od ${publicDate(item)}`">Exclusive</span>
     </div>
     <div class="card-body">
       <h3 class="card-title">{{ item.title }}</h3>
@@ -69,6 +71,8 @@ function openPlayer() {
 .vod-card:hover { filter: brightness(1.1); }
 
 .card-thumbnail { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--radius-sm); background: #000; cursor: pointer; }
+
+.exclusive-tag { position: absolute; top: 8px; left: 8px; padding: 3px 8px; border-radius: 6px; background: var(--accent-red); color: #fff; font-size: 11px; font-weight: 700; }
 
 .thumb-img { width: 100%; height: 100%; object-fit: cover; }
 
