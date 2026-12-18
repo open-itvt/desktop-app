@@ -72,7 +72,7 @@ function openPlayer() {
 
 .card-thumbnail { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--radius-sm); background: #000; cursor: pointer; }
 
-.exclusive-tag { position: absolute; top: 8px; left: 8px; padding: 3px 8px; border-radius: 6px; background: var(--accent-red); color: #fff; font-size: 11px; font-weight: 700; }
+.exclusive-tag { position: absolute; top: 8px; left: 8px; padding: 3px 8px; border-radius: 6px; background: #7c3aed; color: #fff; font-size: 11px; font-weight: 700; }
 
 .thumb-img { width: 100%; height: 100%; object-fit: cover; }
 
