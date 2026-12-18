@@ -1,5 +1,6 @@
 import { ref } from 'vue'
 import type { VodItem } from '@/types'
+import { isExclusive, isTauri } from '@/composables/useExclusive'
 
 export const API_BASE = 'https://api.itvt.xyz'
 
@@ -80,7 +81,9 @@ export async function fetchVod(query?: string): Promise<VodItem[]> {
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const body = await res.json()
     if (typeof body.serverTime === 'number') serverSkewMs = body.serverTime * 1000 - Date.now()
-    return (body.items ?? []).map(mapApi)
+    const items: VodItem[] = (body.items ?? []).map(mapApi)
+    // outside the app (the website) Exclusive films are not shown at all
+    return isTauri() ? items : items.filter(i => !isExclusive(i))
   } catch (e) {
     console.warn('VOD API failed, using fallback:', e)
     useApiError().showError()

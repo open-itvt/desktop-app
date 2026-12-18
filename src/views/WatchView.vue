@@ -8,7 +8,7 @@ import { getBookmarks, toggleBookmark } from '@/composables/useBookmarks'
 import { recordWatch } from '@/composables/useWatchHistory'
 import type { VodItem } from '@/types'
 import ExclusivePlayer from '@/components/vod/ExclusivePlayer.vue'
-import { isExclusive, PLAYER_ORIGIN } from '@/composables/useExclusive'
+import { isExclusive, isTauri, PLAYER_ORIGIN } from '@/composables/useExclusive'
 
 const route = useRoute()
 const videoName = computed(() => route.params.videoName as string)
@@ -25,6 +25,8 @@ const isOdysee = computed(() =>
 )
 const embedUrl = computed(() => {
   if (!claimId.value) return ''
+  // on the website only listed films open: an Exclusive one is left off the list
+  if (!isTauri() && !item.value && !isOdysee.value) return ''
   return isOdysee.value
     ? `https://odysee.com/$/embed/${encodeURIComponent(videoName.value)}/${encodeURIComponent(claimId.value)}`
     : `${PLAYER_ORIGIN}/vod/${encodeURIComponent(claimId.value)}?accent=A81414`
