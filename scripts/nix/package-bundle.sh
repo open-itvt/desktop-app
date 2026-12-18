@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Pakuje binarke desktop-app w jeden plik .sh (self-extracting archive)
 # Uzycie: bash scripts/nix/package-bundle.sh [sciezka-do-binarki]
-# Wynik: iTVT-3.0.0-x86_64-linux.run (jeden plik do dystrybucji)
+# Wynik: iTVT-3.1.0-x86_64-linux.run (jeden plik do dystrybucji)
 
 set -euo pipefail
 
@@ -15,7 +15,26 @@ if [ ! -f "$BINARY" ]; then
   exit 1
 fi
 
-VERSION="$(node -p "require('$PROJECT_DIR/package.json').version")-nixos"
+# The library paths below come from the build shell
+if [ -z "${IN_NIX_SHELL:-}" ]; then
+  exec nix-shell "$PROJECT_DIR/shell.nix" --run "bash $(printf '%q ' "$SCRIPT_DIR/package-bundle.sh" "$BINARY")"
+fi
+
+# The binary carries no RPATH, so record where each library it links against lives
+LINK_DIRS="$(tr ' ' '\n' <<<"${NIX_LDFLAGS:-}" | sed -n 's/^-L//p')"
+LIBS=""
+for lib in $(patchelf --print-needed "$BINARY"); do
+  case "$lib" in libc.so.*|libm.so.*|libdl.so.*|libpthread.so.*|librt.so.*|libgcc_s.so.*|ld-linux*) continue ;; esac
+  dir=""
+  for d in $LINK_DIRS; do [ -e "$d/$lib" ] && { dir="$d"; break; }; done
+  [ -n "$dir" ] || { echo "Blad: nie znaleziono $lib w srodowisku nix-shell"; exit 1; }
+  case ":$LIBS:" in *":$dir:"*) ;; *) LIBS="${LIBS:+$LIBS:}$dir" ;; esac
+done
+GIO="$(nix-build '<nixpkgs>' -A glib-networking --no-out-link)/lib/gio/modules"
+GTK="$(nix-build '<nixpkgs>' -A gtk3 --no-out-link)"
+SCHEMAS="$(echo "$GTK"/share/gsettings-schemas/*)"
+
+VERSION="$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$PROJECT_DIR/package.json" | head -1)-nixos"
 ARCH="$(uname -m)"
 OUTPUT="$PROJECT_DIR/iTVT-${VERSION}-${ARCH}-linux.run"
 
@@ -28,6 +47,9 @@ cat > "$OUTPUT" << 'EOF'
 # iTVT AppBundle — self-extracting one-file launcher for NixOS
 
 set -euo pipefail
+EOF
+printf 'ITVT_LIBS=%q\nITVT_GST=%q\nITVT_GIO=%q\nITVT_SCHEMAS=%q\n' "$LIBS" "$GST_PLUGIN_SYSTEM_PATH" "$GIO" "$SCHEMAS" >> "$OUTPUT"
+cat >> "$OUTPUT" << 'EOF'
 B="$0"
 TMP_DIR=""
 EXTRACT_ONLY=0
@@ -52,21 +74,17 @@ chmod +x "$TMP_DIR/desktop-app"
 
 [ $EXTRACT_ONLY -eq 1 ] && { echo "Wyodrebniono do $TMP_DIR/desktop-app"; exit 0; }
 
-# GStreamer env — nix eval first, then fallback to NixOS system paths
-GL=""
-for p in gst_all_1.gstreamer gst_all_1.gst-plugins-base gst_all_1.gst-plugins-good \
-         gst_all_1.gst-plugins-bad gst_all_1.gst-plugins-ugly gst_all_1.gst-libav; do
-  d="$(nix eval --impure "nixpkgs#$p" --raw 2>/dev/null || true)"
-  [ -n "$d" ] && [ -d "$d/lib/gstreamer-1.0" ] && GL="${GL:+$GL:}$d/lib/gstreamer-1.0"
-done
-for d in /run/current-system/sw/lib/gstreamer-1.0 \
-         /nix/var/nix/profiles/default/lib/gstreamer-1.0 \
-         ~/.nix-profile/lib/gstreamer-1.0; do
-  [ -d "$d" ] && GL="${GL:+$GL:}$d"
+# Fetch any of the recorded store paths this system does not have yet
+IFS=: read -ra NEEDED <<<"$ITVT_LIBS:$ITVT_GST:$ITVT_GIO:$ITVT_SCHEMAS"
+for p in "${NEEDED[@]}"; do
+  root="$(cut -d/ -f1-4 <<<"$p")"
+  [ -e "$root" ] || nix-store --realise "$root" >/dev/null || { echo "Blad: nie mozna pobrac $root"; exit 1; }
 done
 
-export GST_PLUGIN_SYSTEM_PATH="$GL"
-export GST_PLUGIN_PATH="$GL"
+export GST_PLUGIN_SYSTEM_PATH="$ITVT_GST"
+export GST_PLUGIN_PATH="$ITVT_GST"
+export GIO_EXTRA_MODULES="$ITVT_GIO${GIO_EXTRA_MODULES:+:$GIO_EXTRA_MODULES}"
+export XDG_DATA_DIRS="$ITVT_SCHEMAS:${XDG_DATA_DIRS:-/run/current-system/sw/share}"
 export GST_REGISTRY_REUSE_PLUGIN_SCANNER="no"
 export WEBKIT_DISABLE_COMPOSITING_MODE=1
 export WEBKIT_DISABLE_DMABUF_RENDERER=1
@@ -80,7 +98,9 @@ case "$GPU" in
   *)      FLAKE="github:nix-community/nixGL" ;;
 esac
 
-exec nix run --impure "$FLAKE" -- "$TMP_DIR/desktop-app"
+# The libraries are added for the app only, not for nix itself. No exec, so the temp dir gets removed.
+export ITVT_LIBS
+nix run --impure "$FLAKE" -- bash -c 'LD_LIBRARY_PATH="$ITVT_LIBS${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" exec "$1"' _ "$TMP_DIR/desktop-app"
 EOF
 
 echo "$BOUNDARY" >> "$OUTPUT"

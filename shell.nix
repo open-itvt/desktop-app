@@ -4,6 +4,7 @@ pkgs.mkShell {
   buildInputs = with pkgs; [
     pkg-config
     xdg-utils
+    patchelf
     glib.dev
     gtk3.dev
     webkitgtk_4_1.dev
