@@ -25,7 +25,7 @@ watch([notifications, autoplay], () => saveSettings({ notifications: notificatio
 const showPrivacy = ref(false)
 const showRestartPrompt = ref(false)
 const showClearPrompt = ref(false)
-const versionLabel = computed(() => channel.value === 'debug' ? '3.0.0 (Debug)' : '3.0.0')
+const versionLabel = computed(() => channel.value === 'debug' ? '3.1.0 (Debug)' : '3.1.0')
 let pendingChannel: 'stable' | 'debug' | null = null
 
 function switchChannel(ch: 'stable' | 'debug') {

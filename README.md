@@ -64,7 +64,7 @@ bash scripts/nix/itvt.sh
 
 # Lub pakowanie do self-extracting .run
 bash scripts/nix/package-bundle.sh
-# Wynik: iTVT-3.0.0-nixos-x86_64-linux.run
+# Wynik: iTVT-3.1.0-nixos-x86_64-linux.run
 ```
 
 ### Skrypty
